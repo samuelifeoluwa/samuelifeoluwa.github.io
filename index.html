@@ -60,6 +60,7 @@
   </p>
   <p>
     I hold the <strong>eJPT (eLearnSecurity Junior Penetration Tester)</strong> certification and am working toward the <strong>PNPT</strong> and <strong>OSCP</strong>, with the goal of contributing to a <strong>Security Operations (SOC)</strong> or <strong>Penetration Testing</strong> team.
+  </p>
 </section>
 
   <!-- SKILLS SECTION -->
@@ -74,6 +75,9 @@
   <span class="tag">Log Analysis</span>
   <span class="tag">Wireless Security</span>
   <span class="tag">Incident Awareness</span>
+  <span class="tag">PCAP Analysis</span>
+  <span class="tag">Memory Forensics</span>
+  <span class="tag">Static Malware Triage</span>
 </div>
       <div class="card">
         <h3>Tools & Frameworks</h3>
@@ -85,6 +89,10 @@
         <span class="tag">enum4linux</span>
         <span class="tag">Aircrack-ng</span>
         <span class="tag">BAT2EXE</span>
+        <span class="tag">Wireshark</span>
+        <span class="tag">Volatility 3</span>
+        <span class="tag">Splunk</span>
+        <span class="tag">ANY.RUN</span>
       </div>
     </div>
   </section>
@@ -312,6 +320,21 @@
         <span class="tag">Villain C2</span>
         <span class="tag">Incident Response</span>
       </a>
+      <a href="#" class="card lab-card" data-detail="lab-detail-14">
+        <h3>Web Shell Intrusion &amp; Agent Tesla Investigation (PCAP, Memory &amp; Malware)</h3>
+        <p>
+          Investigated a compromised IIS server from a packet capture, a memory image and a malware sample: traced an
+          Nmap scan, a valid-account SMB login, a web shell written to a writable share, and the reverse connection to
+          port 4443 in Wireshark; then used Volatility 3 to link w3wp.exe to an Agent Tesla infostealer running from the
+          Startup folder, and documented a separate injected-looking RegSvcs.exe as unattributed. Mapped to MITRE ATT&amp;CK.
+        </p>
+        <span class="tag">Wireshark</span>
+        <span class="tag">Volatility 3</span>
+        <span class="tag">Memory Forensics</span>
+        <span class="tag">Web Shell</span>
+        <span class="tag">Agent Tesla</span>
+        <span class="tag">MITRE ATT&amp;CK</span>
+      </a>
             <a href="#" class="card lab-card" data-detail="writeup-detail-2">
         <h3>Phishing Email Analysis — Banco do Brasil Tax-Refund Lure</h3>
         <p>
@@ -349,6 +372,36 @@
         <span class="tag">Email Forensics</span>
         <span class="tag">SPF/DKIM/DMARC</span>
         <span class="tag">Threat Intel</span>
+      </a>
+    </div>
+
+    <h3 class="lab-category blue" style="margin-top: 2rem;">✍️ Published on Medium</h3>
+    <p style="color: var(--muted); margin-bottom: 1.5rem;">
+      Longer write-ups I publish as <strong>0xnomad</strong> —
+      <a href="https://0xnomad.medium.com/" target="_blank" rel="noopener" style="color:#60a5fa;">0xnomad.medium.com</a>
+    </p>
+    <div class="grid">
+      <!-- TIP: replace each href below with the direct link to that article when you have it -->
+      <a href="https://0xnomad.medium.com/web-shell-intrusion-agent-tesla-deployment-public-facing-iis-server-10-0-8aef9fb0d5ce?sharedUserId=0xnomad" target="_blank" rel="noopener" class="card">
+        <h3>Web Shell Intrusion &amp; Agent Tesla Deployment — Public Facing IIS Server</h3>
+        <p>Incident report built from a packet capture, a memory image and a malware sample: scan, SMB login, web shell, reverse connection and an Agent Tesla infostealer, with IOCs and MITRE ATT&amp;CK mapping.</p>
+        <span class="tag">Incident Reporting</span>
+        <span class="tag">Digital Forensics</span>
+        <span class="tag">Malware Analysis</span>
+      </a>
+      <a href="https://0xnomad.medium.com/cyberdefenders-jetbrains-lab-write-up-teamcity-cve-2024-27198-pcap-analysis-5c57e3e8f568?sharedUserId=0xnomad" target="_blank" rel="noopener" class="card">
+        <h3>CyberDefenders JetBrains Lab: TeamCity CVE-2024-27198 PCAP Analysis</h3>
+        <p>Wireshark analysis of a compromised TeamCity server (CVE-2024-27198): the attacker IP, the web shell and the first command, mapped to MITRE ATT&amp;CK.</p>
+        <span class="tag">PCAP Analysis</span>
+        <span class="tag">Wireshark</span>
+        <span class="tag">CVE-2024-27198</span>
+      </a>
+      <a href="https://0xnomad.medium.com/business-logic-flaw-free-checkout-via-coupon-stacking-1d5525cd5665?sharedUserId=0xnomad" target="_blank" rel="noopener" class="card">
+        <h3>Business Logic Flaw: Free Checkout via Coupon Stacking</h3>
+        <p>Web application write-up for the Intigriti October Challenge (1026): a business logic flaw that allowed a free checkout by stacking coupons.</p>
+        <span class="tag">Web Security</span>
+        <span class="tag">Business Logic</span>
+        <span class="tag">Intigriti</span>
       </a>
     </div>
   </section>
@@ -401,6 +454,7 @@
   <div class="card">
     <p><strong>Email:</strong> <a href="mailto:samuel.oshunsan@protonmail.com">samuel.oshunsan@protonmail.com</a></p>
     <p><strong>Phone:</strong> 07072188495</p>
+    <p><strong>Write-ups:</strong> <a href="https://0xnomad.medium.com/" target="_blank" rel="noopener" style="color:#60a5fa;">0xnomad.medium.com</a></p>
   </div>
 </section>
 
@@ -419,6 +473,7 @@
 <!-- <div id="lab-detail-11" class="detail-page" style="display: none;"></div> -->
 <div id="lab-detail-12" class="detail-page" style="display: none;"></div>
 <div id="lab-detail-13" class="detail-page" style="display: none;"></div>
+<div id="lab-detail-14" class="detail-page" style="display: none;"></div>
 
 <!-- Include writeup detail pages -->
 <div id="writeup-detail-1" class="detail-page" style="display: none;"></div>

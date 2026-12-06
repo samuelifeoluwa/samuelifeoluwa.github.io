@@ -3,12 +3,13 @@ const portfolioConfig = {
     // Site information
     siteName: "Samuel Oshunsan | Red Team Portfolio",
     author: "Samuel Oshunsan",
-    year: "2025",
+    year: "2026",
     
     // Social links
     social: {
         github: "https://github.com/samuelifeoluwa",
-        linkedin: null, // Add when available
+        medium: "https://0xnomad.medium.com/",
+        linkedin: "https://www.linkedin.com/in/samuel-oshunsan-817b762a7",
         email: null // Add when available
     },
     

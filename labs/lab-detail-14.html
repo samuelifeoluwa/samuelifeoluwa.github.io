@@ -1,0 +1,206 @@
+<!-- Web Shell Intrusion & Agent Tesla Investigation (PCAP + Memory + Malware) -->
+<div class="detail-header">
+  <a href="#" class="back-button">← Back to Portfolio</a>
+  <h1>Web Shell Intrusion &amp; Agent Tesla Investigation — PCAP, Memory &amp; Malware Analysis</h1>
+  <p>
+    <span class="tag">Wireshark</span>
+    <span class="tag">Volatility 3</span>
+    <span class="tag">PCAP Analysis</span>
+    <span class="tag">Memory Forensics</span>
+    <span class="tag">Web Shell</span>
+    <span class="tag">Agent Tesla</span>
+    <span class="tag">MITRE ATT&amp;CK</span>
+    <span class="tag">Incident Response</span>
+    <span class="tag">Blue Team</span>
+  </p>
+</div>
+
+<div class="detail-content">
+
+  <div class="step">
+    <h3>Executive Summary</h3>
+    <p>
+      An investigation of a compromised public-facing IIS server using three pieces of evidence from a CyberDefenders
+      lab: a packet capture, a Windows memory image and a malware sample. Host <code>10.0.2.4</code> scanned
+      <code>10.0.2.15</code> with Nmap, authenticated over SMB as the local account <code>root</code>, wrote a web shell
+      (<code>shell.aspx</code>) to a writable <em>Documents</em> share that IIS also serves, requested it over HTTP, and
+      the server then opened a reverse connection back to <code>10.0.2.4</code> on port <strong>4443</strong>.
+    </p>
+    <p>
+      Memory analysis showed <code>w3wp.exe</code> (the IIS worker) as the parent of <code>updatenow.exe</code>, an Agent
+      Tesla infostealer running from the Windows Startup folder. A second <code>RegSvcs.exe</code> process that predates
+      the capture held an executable memory region flagged by <code>malfind</code>; its link to the same intrusion could
+      not be confirmed, and the write-up reports it as a separate, unattributed finding.
+    </p>
+  </div>
+
+  <div class="step">
+    <h3>Evidence &amp; Tools</h3>
+    <ul>
+      <li><strong>Network:</strong> packet capture analysed in Wireshark (statistics, conversation and protocol views, display filters, Follow Stream)</li>
+      <li><strong>Host:</strong> Windows memory image analysed with Volatility 3 (<code>pstree</code>, <code>psscan</code>, <code>cmdline</code>, <code>malfind</code>)</li>
+      <li><strong>Sample:</strong> static triage only — SHA-256 lookup on VirusTotal and a sandbox report on ANY.RUN; the sample was not run on my own machines</li>
+      <li><strong>Timestamps:</strong> all times are UTC from the evidence (2024-09-10). Packet times and memory times were not independently verified against each other.</li>
+    </ul>
+    <div class="note">
+      <strong>Note:</strong> This is a lab environment. Sandbox results (VirusTotal, ANY.RUN) are used as supporting
+      evidence about what the sample can do — they are labelled separately from what was observed on the victim host.
+    </div>
+  </div>
+
+  <div class="step">
+    <h3>MITRE ATT&amp;CK Mapping</h3>
+    <ul>
+      <li><strong>T1046</strong> — Network Service Discovery (SYN scan and Nmap Scripting Engine requests)</li>
+      <li><strong>T1078.003</strong> — Valid Accounts: Local Accounts (SMB authentication as <code>WORKGROUP\root</code>)</li>
+      <li><strong>T1021.002</strong> — Remote Services: SMB / Windows Admin Shares (IPC$ and Documents)</li>
+      <li><strong>T1105</strong> — Ingress Tool Transfer (<code>shell.aspx</code>, 1,015,024 bytes, written over SMB)</li>
+      <li><strong>T1505.003</strong> — Server Software Component: Web Shell</li>
+      <li><strong>T1547.001</strong> — Boot or Logon Autostart Execution: Startup Folder</li>
+      <li><strong>T1027.002</strong> — Obfuscated Files or Information: Software Packing (UPX)</li>
+      <li><strong>T1071.003</strong> — Application Layer Protocol: Mail Protocols <em>(sandbox-observed, not seen on the victim)</em></li>
+      <li><strong>T1552.001</strong> — Credentials In Files <em>(sandbox-observed behaviour of the sample)</em></li>
+    </ul>
+  </div>
+
+  <div class="step">
+    <h3>1. Reconnaissance — SYN Scan and Nmap Scripting Engine</h3>
+    <p>The statistics view showed <code>10.0.2.4</code> and <code>10.0.2.15</code> as the top talkers. Filtering the TCP
+       conversation showed one host sending SYN packets to hundreds of different ports on the other, each with a
+       single tiny exchange: the closed ports answered with RST,ACK and the handshake was never completed. The host
+       sending the SYNs is the scanner, which settled the roles — <strong>10.0.2.4 attacker, 10.0.2.15 victim</strong>.</p>
+    <div class="command-box">tcp.flags.syn==1 &amp;&amp; tcp.flags.ack==0</div>
+    <div class="lab-image">
+      <img src="assets/images/webshell-agent-tesla/01-syn-scan.png" alt="SYN packets from 10.0.2.4 answered with RST,ACK" onerror="this.style.display='none'">
+      <div class="lab-image-caption">📸 SYN probes from 10.0.2.4 answered with RST,ACK by 10.0.2.15 (frames 1874 onward).</div>
+    </div>
+    <p>The HTTP traffic included <code>GET /nmaplowercheck…</code> and requests for <code>/robots.txt</code> and
+       <code>/.git/HEAD</code>. Following the stream showed the User-Agent <em>Nmap Scripting Engine</em>, so the scan went
+       beyond port probing into script-based service enumeration.</p>
+    <div class="lab-image">
+      <img src="assets/images/webshell-agent-tesla/02-nmap-http.png" alt="HTTP requests including nmaplowercheck" onerror="this.style.display='none'">
+      <div class="lab-image-caption">📸 Nmap Scripting Engine probing the web server (frame 2140, 05:44:45).</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <h3>2. Initial Access — SMB Login and Web Shell Upload</h3>
+    <p>At <strong>05:47:11</strong>, <code>10.0.2.4</code> authenticated over SMB2/NTLMSSP as <code>WORKGROUP\root</code>
+       (frame 2626), connected to <code>\\10.0.2.15\IPC$</code> and enumerated shares with <code>NetShareEnumAll</code>
+       (frames 2629, 2636–2637). At <strong>05:47:33</strong> a second session connected to the <em>Documents</em> share
+       (frames 2678–2679).</p>
+    <div class="lab-image">
+      <img src="assets/images/webshell-agent-tesla/05-smb-shares.png" alt="SMB2 tree connects to IPC$ and Documents" onerror="this.style.display='none'">
+      <div class="lab-image-caption">📸 SMB2 authentication, IPC$ and Documents tree connects.</div>
+    </div>
+    <p>At <strong>05:48:52–05:48:53</strong> the attacker created <code>shell.aspx</code> and wrote
+       <strong>1,015,024 bytes</strong> to it (frames 2783 and 3505). The same folder was browsable over HTTP
+       (<code>GET /Documents/</code> returned 200 OK), so a file written over SMB could be executed through IIS.</p>
+    <div class="command-box">smb2.cmd == 5 || smb2.cmd == 9</div>
+    <div class="lab-image">
+      <img src="assets/images/webshell-agent-tesla/06-shell-write.png" alt="SMB2 create and write of shell.aspx" onerror="this.style.display='none'">
+      <div class="lab-image-caption">📸 SMB2 Create and Write Request (Len 1,015,024) for shell.aspx.</div>
+    </div>
+    <p>The login used a valid local account, not an exploit, so this is mapped to valid-account and SMB techniques rather
+       than exploitation of a public-facing application. How the attacker obtained the password is not visible in the
+       capture.</p>
+  </div>
+
+  <div class="step">
+    <h3>3. Execution — Web Shell Trigger and Reverse Connection</h3>
+    <p>At <strong>05:49:39</strong> the attacker sent <code>GET /Documents/shell.aspx</code> (frame 3573); the server
+       replied 200 OK at 05:49:51 (frame 3583), about twelve seconds later.</p>
+    <div class="lab-image">
+      <img src="assets/images/webshell-agent-tesla/03-shell-request.png" alt="GET /Documents/shell.aspx request and response" onerror="this.style.display='none'">
+      <div class="lab-image-caption">📸 The request that executed the web shell (frame 3573).</div>
+    </div>
+    <p>In the same second, the <em>victim</em> opened a TCP connection to the attacker: <code>10.0.2.15:49688 → 10.0.2.4:4443</code>
+       (SYN, SYN/ACK, ACK — frames 3585–3587). The SYN came from the server, so this is a <strong>reverse connection</strong>
+       with the attacker listening on 4443. The attacker sent about 2.3 MB over this connection.</p>
+    <div class="lab-image">
+      <img src="assets/images/webshell-agent-tesla/04-callback-handshake.png" alt="TCP handshake from 10.0.2.15 to 10.0.2.4 port 4443" onerror="this.style.display='none'">
+      <div class="lab-image-caption">📸 Victim-initiated handshake to port 4443, followed by PSH,ACK data segments.</div>
+    </div>
+    <p>Following the stream showed unreadable, high-entropy data, consistent with an encrypted or staged payload. The
+       contents cannot be recovered from the capture alone, so the write-up only claims what the metadata supports:
+       port, direction and volume.</p>
+  </div>
+
+  <div class="step">
+    <h3>4. Memory Forensics — Which Process Did What</h3>
+    <div class="command-box">python3 vol.py -f memdump.mem windows.pstree
+python3 vol.py -f memdump.mem windows.cmdline
+python3 vol.py -f memdump.mem windows.psscan
+python3 vol.py -f memdump.mem windows.malware.malfind</div>
+    <ul>
+      <li><strong>IIS chain:</strong> <code>svchost.exe</code> (<code>-k iissvcs</code>, PID 2452) → <code>w3wp.exe</code> (PID 4332, created 05:44:45) → <code>updatenow.exe</code> (PID 900, created 06:08:23), running from <code>C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\</code>.</li>
+      <li><strong>Timing:</strong> <code>w3wp.exe</code> already existed before the trigger, so the web shell most likely ran inside the existing IIS worker. The file write for <code>updatenow.exe</code> was not observed in the capture or the image, so placement through the web shell is an inference from the parent process and timing.</li>
+      <li><strong>Separate finding:</strong> <code>RegSvcs.exe</code> (PID 4200) was created at 05:34:26 in session 1 with a parent PID (4156) that no longer existed in the image. <code>malfind</code> flagged a writable, executable region at <code>0x400000</code> beginning with an <code>MZ</code> header, and the region dumped from it was flagged as malicious on VirusTotal. This is consistent with injected code in a legitimate process, but its creation predates the first network activity in the capture, so it was documented as unattributed and not as part of the web shell chain.</li>
+      <li><strong>Noise reviewed and set aside:</strong> repeated executable stubs in Windows Defender's own process (<code>MsMpEng.exe</code>).</li>
+    </ul>
+  </div>
+
+  <div class="step">
+    <h3>5. Malware Sample — Static Triage</h3>
+    <ul>
+      <li><strong>SHA-256:</strong> <code>c25a6673a24d169de1bb399d226c12cdc666e0fa534149fc9fa7896ee61d406f</code> (<code>updatenow.exe</code>)</li>
+      <li><strong>VirusTotal:</strong> 55 of 69 vendors flagged it as malicious at the time of checking; the file is UPX-packed.</li>
+      <li><strong>ANY.RUN (sandbox):</strong> classified as Agent Tesla. The sample launched <code>RegSvcs.exe</code>, where Agent Tesla was detected in memory, and that process attempted an SMTP connection on port 587 to <code>cp8nl[.]hyperhost[.]ua</code> (<code>185.174.175[.]187</code>). The sandbox also flagged credential-theft behaviour (email, FTP and VPN data).</li>
+    </ul>
+    <div class="note">
+      <strong>Note:</strong> The SMTP activity comes from the sandbox run, not from the victim's capture. No exfiltration was
+      observed in the packet capture or the memory image, so it is reported as the sample's configured capability.
+      The mailbox credentials visible in the sandbox's extracted configuration are deliberately left out of this write-up.
+    </div>
+  </div>
+
+  <div class="step">
+    <h3>Indicators of Compromise</h3>
+    <ul>
+      <li><strong>Attacker host:</strong> <code>10.0.2.4</code> — C2 endpoint <code>10.0.2.4:4443</code></li>
+      <li><strong>Web shell:</strong> <code>/Documents/shell.aspx</code> (1,015,024 bytes)</li>
+      <li><strong>Account used:</strong> <code>WORKGROUP\root</code> (local account, SMB)</li>
+      <li><strong>Process chain:</strong> <code>w3wp.exe</code> (PID 4332) → <code>updatenow.exe</code> (PID 900)</li>
+      <li><strong>Implant path:</strong> <code>C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\updatenow.exe</code></li>
+      <li><strong>SHA-256:</strong> <code>c25a6673a24d169de1bb399d226c12cdc666e0fa534149fc9fa7896ee61d406f</code></li>
+      <li><strong>Separate process:</strong> <code>RegSvcs.exe</code> (PID 4200), command line referencing <code>C:\Users\admin\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\update.exe</code></li>
+      <li><strong>Region dumped from PID 4200 (malfind):</strong> SHA-256 <code>4ff18784cb15e5be802b4db1abbe6b6c95872a5931e3dc5abf90fe00e6b67bc7</code></li>
+      <li><strong>SMTP host (sandbox-observed):</strong> <code>cp8nl[.]hyperhost[.]ua</code> / <code>185.174.175[.]187</code>, port 587</li>
+    </ul>
+  </div>
+
+  <div class="step">
+    <h3>Limitations</h3>
+    <ul>
+      <li>Packet and memory clocks were not verified against each other.</li>
+      <li>The 4443 stream was encrypted or high-entropy, so what was transferred was not determined.</li>
+      <li>The write of <code>updatenow.exe</code> to the Startup folder was not observed.</li>
+      <li>The origin of the <code>RegSvcs.exe</code> (PID 4200) implant is undetermined; it may predate the attacker activity in the capture.</li>
+      <li>In a client engagement, the sample would be detonated in a private sandbox with approval rather than a public service.</li>
+    </ul>
+  </div>
+
+  <div class="step">
+    <h3>Recommendations</h3>
+    <ul>
+      <li><strong>Contain:</strong> isolate the server, preserve memory and disk images, block <code>10.0.2.4</code> and outbound port 4443, block the SMTP host, and rotate all credentials, including the <code>root</code> account.</li>
+      <li><strong>Eradicate:</strong> terminate PID 900 and PID 4200, delete <code>shell.aspx</code> and both Startup-folder binaries, and rebuild the server from a clean image after forensics are captured.</li>
+      <li><strong>Harden:</strong> restrict SMB (TCP 445) to trusted hosts, use strong unique passwords and remove unneeded local accounts, remove write access to the Documents share for non-administrative accounts, and never serve a writable share through IIS with script execution enabled.</li>
+      <li><strong>Detect:</strong> alert on new files in web directories and Startup folders, on <code>w3wp.exe</code> spawning unexpected child processes, on uploads with script extensions, and on outbound SMTP from servers.</li>
+    </ul>
+  </div>
+
+  <div class="step">
+    <h3>Conclusion</h3>
+    <p>Three sources — the packet capture, the memory image and the sample — described the same attack from different
+       angles: a scan, a valid-account SMB login, a web shell written to a share that IIS served, a reverse connection
+       on port 4443, and an Agent Tesla infostealer running as a child of the IIS worker. The most useful part of the
+       exercise was keeping what was observed separate from what was inferred, and reporting the one process that did
+       not fit the story instead of forcing it into the chain.</p>
+    <p>
+      <a href="https://0xnomad.medium.com/" target="_blank" rel="noopener" style="color:#60a5fa;">Read the full incident report on Medium →</a>
+    </p>
+    <p style="color: var(--muted); font-size: 0.85rem;">Conducted in a CyberDefenders lab environment. Addresses and hashes are from the lab evidence.</p>
+  </div>
+
+</div>
